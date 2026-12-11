@@ -1,0 +1,40 @@
+name: MergeWatch PR Security Gatekeeper
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  security-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR head with base history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run MergeWatch PR Security Gatekeeper
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          N8N_WEBHOOK_URL: ${{ secrets.N8N_WEBHOOK_URL }}
+          FAIL_ON_SEVERITY: high
+          MAX_RISK_SCORE: "50"
+        run: |
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          npx tsx src/cli.ts --git-base "$BASE_SHA" --gemini > mergewatch-report.md
+          STATUS=$?
+          cat mergewatch-report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $STATUS

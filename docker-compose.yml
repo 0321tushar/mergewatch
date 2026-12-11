@@ -1,0 +1,56 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: mergewatch-postgres
+    environment:
+      POSTGRES_USER: mergewatch
+      POSTGRES_PASSWORD: mergewatch
+      POSTGRES_DB: mergewatch
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mergewatch"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mergewatch:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mergewatch-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: 3000
+      NODE_ENV: production
+      DATABASE_URL: postgresql://mergewatch:mergewatch@postgres:5432/mergewatch
+      N8N_WEBHOOK_URL: http://n8n:5678/webhook/mergewatch-alert
+      FAIL_ON_SEVERITY: ${FAIL_ON_SEVERITY:-high}
+      MAX_RISK_SCORE: ${MAX_RISK_SCORE:-50}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    ports:
+      - "3000:3000"
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: mergewatch-n8n
+    environment:
+      N8N_HOST: localhost
+      N8N_PORT: 5678
+      WEBHOOK_URL: http://localhost:5678/
+      N8N_MCP_MANAGED_BY_ENV: "true"
+      N8N_MCP_ENABLED: "true"
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+volumes:
+  pg_data:
+  n8n_data:
