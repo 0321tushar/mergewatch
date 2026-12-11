@@ -3,9 +3,9 @@ export interface QueryableDb {
 }
 
 export const demoTlsConfig = {
-  rejectUnauthorized: false,
-};
+  minVersion: 'TLSv1.2',
+} as const;
 
 export async function lookupUser(db: QueryableDb, userId: string): Promise<unknown> {
-  return db.query(`SELECT id, email FROM users WHERE id = ${userId}`);
+  return db.query('SELECT id, email FROM users WHERE id = $1', [userId]);
 }
