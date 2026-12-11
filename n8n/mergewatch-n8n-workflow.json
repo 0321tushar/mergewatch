@@ -1,0 +1,171 @@
+{
+  "name": "MergeWatch PR Security Alert Router",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mergewatch-alert",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "MergeWatch Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst body = raw.body ?? raw;\nconst findings = Array.isArray(body.findings) ? body.findings : [];\nconst repo = body.metadata?.repository ?? 'local-scan';\nconst pr = body.metadata?.prNumber ? `#${body.metadata.prNumber}` : 'manual';\n\nreturn [{\n  json: {\n    scanId: body.scanId ?? 'unknown',\n    verdict: body.verdict ?? 'pass',\n    riskScore: Number(body.riskScore ?? 0),\n    findingsCount: Number(body.summary?.total ?? findings.length),\n    highestSeverity: body.highestSeverity ?? findings[0]?.severity ?? 'info',\n    repository: repo,\n    pr,\n    findings,\n    geminiSummary: body.geminiTriage?.executiveSummary ?? null,\n    scannedAt: body.scannedAt ?? new Date().toISOString()\n  }\n}];"
+      },
+      "id": "normalize-payload",
+      "name": "Normalize Scan Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 320]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "verdict-fail",
+              "leftValue": "={{ $json.verdict }}",
+              "rightValue": "fail",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-blocked",
+      "name": "Is PR Blocked?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [660, 320]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "has-warnings",
+              "leftValue": "={{ $json.findingsCount }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-warnings",
+      "name": "Has Non-Blocking Warnings?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [900, 440]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nconst topFindings = d.findings\n  .slice(0, 5)\n  .map(f => `- [${String(f.severity).toUpperCase()}] ${f.id} at ${f.filePath}:${f.line} (${f.evidence})`)\n  .join('\\n');\n\nreturn [{\n  json: {\n    route: 'blocked',\n    alertLevel: 'URGENT',\n    scanId: d.scanId,\n    repository: d.repository,\n    pr: d.pr,\n    riskScore: d.riskScore,\n    geminiSummary: d.geminiSummary,\n    formattedMessage: `BLOCKED ${d.repository} (${d.pr}) — Risk ${d.riskScore}/100\\n${topFindings}`\n  }\n}];"
+      },
+      "id": "format-urgent",
+      "name": "Format Blocked PR Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1140, 180]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nreturn [{\n  json: {\n    route: 'warnings',\n    alertLevel: 'WARN',\n    scanId: d.scanId,\n    repository: d.repository,\n    pr: d.pr,\n    riskScore: d.riskScore,\n    findingsCount: d.findingsCount,\n    formattedMessage: `PASSED WITH WARNINGS ${d.repository} (${d.pr}) — ${d.findingsCount} findings (score ${d.riskScore}/100)`\n  }\n}];"
+      },
+      "id": "format-warnings",
+      "name": "Format Warning Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1140, 360]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nreturn [{\n  json: {\n    route: 'clean',\n    alertLevel: 'INFO',\n    scanId: d.scanId,\n    repository: d.repository,\n    pr: d.pr,\n    riskScore: d.riskScore,\n    findingsCount: 0\n  }\n}];"
+      },
+      "id": "format-pass",
+      "name": "Log Clean Scan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1140, 540]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ acknowledged: true, route: $json.route, alertLevel: $json.alertLevel, scanId: $json.scanId }) }}",
+        "options": {}
+      },
+      "id": "respond-webhook",
+      "name": "Respond to MergeWatch",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1380, 360]
+    }
+  ],
+  "connections": {
+    "MergeWatch Webhook": {
+      "main": [
+        [{ "node": "Normalize Scan Payload", "type": "main", "index": 0 }]
+      ]
+    },
+    "Normalize Scan Payload": {
+      "main": [
+        [{ "node": "Is PR Blocked?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Is PR Blocked?": {
+      "main": [
+        [{ "node": "Format Blocked PR Alert", "type": "main", "index": 0 }],
+        [{ "node": "Has Non-Blocking Warnings?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Has Non-Blocking Warnings?": {
+      "main": [
+        [{ "node": "Format Warning Digest", "type": "main", "index": 0 }],
+        [{ "node": "Log Clean Scan", "type": "main", "index": 0 }]
+      ]
+    },
+    "Format Blocked PR Alert": {
+      "main": [
+        [{ "node": "Respond to MergeWatch", "type": "main", "index": 0 }]
+      ]
+    },
+    "Format Warning Digest": {
+      "main": [
+        [{ "node": "Respond to MergeWatch", "type": "main", "index": 0 }]
+      ]
+    },
+    "Log Clean Scan": {
+      "main": [
+        [{ "node": "Respond to MergeWatch", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
