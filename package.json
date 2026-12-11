@@ -1,0 +1,64 @@
+{
+  "name": "mergewatch",
+  "version": "0.1.0",
+  "description": "TypeScript PR Security & Risk Gatekeeper with AST scanning, PostgreSQL/Drizzle, Express API, React Dashboard, Gemini triage, n8n orchestration, Docker, and GitHub Actions CI/CD",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "mergewatch": "./dist/cli.js"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server/main.ts",
+    "dev:web": "npm --prefix web run dev",
+    "build": "tsc -p tsconfig.json",
+    "build:web": "npm --prefix web run build",
+    "build:all": "npm run build && npm run build:web",
+    "start": "node dist/server/main.js",
+    "scan": "tsx src/cli.ts",
+    "lint": "eslint src tests",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:generate": "drizzle-kit generate",
+    "db:push": "drizzle-kit push",
+    "db:migrate": "drizzle-kit migrate",
+    "n8n:sync": "tsx src/scripts/sync-n8n.ts"
+  },
+  "keywords": [
+    "github-security",
+    "typescript",
+    "ast-analysis",
+    "postgresql",
+    "drizzle-orm",
+    "express",
+    "n8n",
+    "gemini",
+    "docker",
+    "github-actions"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@octokit/rest": "^21.1.1",
+    "dotenv": "^16.4.7",
+    "drizzle-orm": "^0.41.0",
+    "express": "^4.21.2",
+    "pg": "^8.14.1",
+    "typescript": "^5.8.2",
+    "yaml": "^2.7.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/express": "^5.0.1",
+    "@types/node": "^22.13.10",
+    "@types/pg": "^8.11.11",
+    "@types/supertest": "^6.0.2",
+    "drizzle-kit": "^0.30.6",
+    "eslint": "^10.16.0",
+    "supertest": "^7.1.0",
+    "tsx": "^4.19.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^3.0.8"
+  }
+}
