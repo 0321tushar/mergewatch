@@ -1,19 +1,6 @@
 import { loadConfig } from '../config.js';
-import { InMemoryScanStore, PostgresScanStore, type ScanStore } from '../db/store.js';
 import { createApp } from './app.js';
-
-async function createStore(databaseUrl?: string): Promise<ScanStore> {
-  if (!databaseUrl) {
-    console.warn('[mergewatch] DATABASE_URL not set; starting with InMemoryScanStore.');
-    return new InMemoryScanStore();
-  }
-
-  const pgStore = new PostgresScanStore(databaseUrl);
-  await pgStore.verifyConnection();
-  await pgStore.runMigrations();
-  console.info('[mergewatch] Connected to PostgreSQL via Drizzle ORM.');
-  return pgStore;
-}
+import { createStore } from './runtime.js';
 
 async function main(): Promise<void> {
   const config = loadConfig();
