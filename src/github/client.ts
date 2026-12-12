@@ -9,6 +9,13 @@ export interface PullRequestRef {
   headSha: string;
 }
 
+export interface PullRequestDetails {
+  ref: PullRequestRef;
+  repository: string;
+  title: string;
+  author: string;
+}
+
 const VALID_STATUSES = new Set<ScanFileStatus>(['added', 'modified', 'removed', 'renamed']);
 
 function normalizeFileStatus(status: string): ScanFileStatus {
@@ -18,8 +25,32 @@ function normalizeFileStatus(status: string): ScanFileStatus {
 export class GitHubService {
   private readonly octokit: Octokit;
 
-  constructor(token: string) {
-    this.octokit = new Octokit({ auth: token });
+  constructor(token?: string) {
+    this.octokit = new Octokit(token ? { auth: token } : {});
+  }
+
+  async fetchPullRequestDetails(
+    owner: string,
+    repo: string,
+    prNumber: number,
+  ): Promise<PullRequestDetails> {
+    const { data } = await this.octokit.pulls.get({
+      owner,
+      repo,
+      pull_number: prNumber,
+    });
+
+    return {
+      ref: {
+        owner,
+        repo,
+        prNumber: data.number,
+        headSha: data.head.sha,
+      },
+      repository: `${owner}/${repo}`,
+      title: data.title,
+      author: data.user?.login ?? 'unknown',
+    };
   }
 
   async fetchPullRequestFiles(ref: PullRequestRef): Promise<ScanFileInput[]> {

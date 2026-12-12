@@ -11,6 +11,7 @@ import { z } from 'zod';
 import type { AppConfig } from '../config.js';
 import type { ScanStore } from '../db/store.js';
 import { GitHubService, type PullRequestRef } from '../github/client.js';
+import { parseGitHubPrUrl } from '../github/pr-url.js';
 import { verifyGitHubSignature } from '../github/signature.js';
 import { enrichReportWithGemini } from '../integrations/gemini.js';
 import { dispatchReportToN8n } from '../integrations/n8n.js';
@@ -51,6 +52,12 @@ const ManualScanRequestSchema = z
   .refine((data) => (data.files && data.files.length > 0) || Boolean(data.unifiedDiff?.trim()), {
     message: 'Provide either non-empty "files" array or "unifiedDiff" text',
   });
+
+const GitHubPrUrlScanRequestSchema = z.object({
+  prUrl: z.string().trim().min(1),
+  useGemini: z.boolean().default(true),
+  dispatchN8n: z.boolean().default(true),
+});
 
 const GitHubPullRequestWebhookSchema = z.object({
   action: z.string(),
@@ -234,6 +241,79 @@ export function createApp(deps: AppDependencies): Express {
         metadata: parsed.data.metadata,
         useGemini: parsed.data.useGemini,
         dispatchN8n: parsed.data.dispatchN8n,
+      });
+
+      const hydrated = (await store.getScanById(saved.id)) ?? saved;
+      res.status(201).json({ scan: hydrated });
+    }),
+  );
+
+  app.post(
+    '/api/scan/github-pr',
+    asyncHandler(async (req, res) => {
+      const parsedBody = GitHubPrUrlScanRequestSchema.safeParse(req.body);
+      if (!parsedBody.success) {
+        res
+          .status(400)
+          .json({ error: 'Invalid GitHub PR scan request', details: parsedBody.error.flatten() });
+        return;
+      }
+
+      const prTarget = parseGitHubPrUrl(parsedBody.data.prUrl);
+      if (!prTarget) {
+        res.status(400).json({
+          error: 'Invalid GitHub PR URL. Expected https://github.com/<owner>/<repo>/pull/<number>',
+        });
+        return;
+      }
+
+      // Allow scanning public GitHub PRs even when GITHUB_TOKEN is unset
+      const readerService = githubService ?? new GitHubService();
+
+      let details;
+      let files;
+      try {
+        details = await readerService.fetchPullRequestDetails(
+          prTarget.owner,
+          prTarget.repo,
+          prTarget.prNumber,
+        );
+        files = await readerService.fetchPullRequestFiles(details.ref);
+      } catch (err) {
+        const status =
+          typeof err === 'object' && err !== null && 'status' in err
+            ? Number((err as { status?: unknown }).status)
+            : 502;
+        if (status === 404) {
+          res.status(404).json({
+            error: 'GitHub PR not found (or repository is private and GITHUB_TOKEN is unset)',
+          });
+          return;
+        }
+        if (status === 403 || status === 429) {
+          res.status(429).json({
+            error: 'GitHub API rate limit reached; set GITHUB_TOKEN in .env for higher limits',
+          });
+          return;
+        }
+        res.status(502).json({
+          error: err instanceof Error ? err.message : 'Failed to fetch PR from GitHub API',
+        });
+        return;
+      }
+
+      const { saved } = await executeAndPersistScan({
+        files,
+        source: 'manual_api',
+        metadata: {
+          repository: details.repository,
+          prNumber: details.ref.prNumber,
+          headSha: details.ref.headSha,
+          author: details.author,
+          title: details.title,
+        },
+        useGemini: parsedBody.data.useGemini,
+        dispatchN8n: parsedBody.data.dispatchN8n,
       });
 
       const hydrated = (await store.getScanById(saved.id)) ?? saved;

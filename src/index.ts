@@ -1,7 +1,8 @@
 export { loadConfig, type AppConfig } from './config.js';
 export { InMemoryScanStore, PostgresScanStore, type ScanStore } from './db/store.js';
-export { GitHubService, type PullRequestRef } from './github/client.js';
+export { GitHubService, type PullRequestDetails, type PullRequestRef } from './github/client.js';
 export { formatMarkdownReport } from './github/formatter.js';
+export { parseGitHubPrUrl, type ParsedGitHubPrUrl } from './github/pr-url.js';
 export { verifyGitHubSignature } from './github/signature.js';
 export { enrichReportWithGemini } from './integrations/gemini.js';
 export { dispatchReportToN8n } from './integrations/n8n.js';

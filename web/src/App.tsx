@@ -1,9 +1,9 @@
 import { AlertCircle } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { deleteScan, fetchHealth, fetchScans, runManualScan } from './api';
+import { deleteScan, fetchHealth, fetchScans, runGitHubPrScan, runManualScan } from './api';
 import { MetricsRow } from './components/MetricsRow';
 import { ScanHistory } from './components/ScanHistory';
-import { ScannerPlayground } from './components/ScannerPlayground';
+import { ScannerPlayground, type PlaygroundScanMode } from './components/ScannerPlayground';
 import { ScanReport } from './components/ScanReport';
 import { TopBar } from './components/TopBar';
 import { SCAN_PRESETS, type ScanPreset } from './presets';
@@ -17,7 +17,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'playground' | 'history'>('playground');
 
   const defaultPreset = SCAN_PRESETS[0]!;
-  const [scanMode, setScanMode] = useState<'file' | 'diff'>('file');
+  const [scanMode, setScanMode] = useState<PlaygroundScanMode>('file');
+  const [prUrl, setPrUrl] = useState('https://github.com/0321tushar/mergewatch/pull/1');
   const [repoName, setRepoName] = useState('0321tushar/mergewatch-demo');
   const [prTitle, setPrTitle] = useState(defaultPreset.title);
   const [filename, setFilename] = useState(defaultPreset.filename);
@@ -67,27 +68,37 @@ export default function App() {
     setCodeInput(preset.content);
   };
 
+  const handleSelectPrSample = () => {
+    setScanMode('github_pr');
+    setPrUrl('https://github.com/0321tushar/mergewatch/pull/1');
+  };
+
   const handleRunScan = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsScanning(true);
     setErrorMsg(null);
     try {
-      const payload =
-        scanMode === 'diff'
-          ? {
-              unifiedDiff: codeInput,
-              metadata: { repository: repoName, title: prTitle, author: 'playground-user' },
-              useGemini,
-              dispatchN8n,
-            }
-          : {
-              files: [{ filename, status: 'modified' as const, fullContent: codeInput }],
-              metadata: { repository: repoName, title: prTitle, author: 'playground-user' },
-              useGemini,
-              dispatchN8n,
-            };
+      let scan: StoredScan;
+      if (scanMode === 'github_pr') {
+        scan = await runGitHubPrScan({ prUrl, useGemini, dispatchN8n });
+      } else {
+        const payload =
+          scanMode === 'diff'
+            ? {
+                unifiedDiff: codeInput,
+                metadata: { repository: repoName, title: prTitle, author: 'playground-user' },
+                useGemini,
+                dispatchN8n,
+              }
+            : {
+                files: [{ filename, status: 'modified' as const, fullContent: codeInput }],
+                metadata: { repository: repoName, title: prTitle, author: 'playground-user' },
+                useGemini,
+                dispatchN8n,
+              };
+        scan = await runManualScan(payload);
+      }
 
-      const scan = await runManualScan(payload);
       setScans((prev) => [scan, ...prev]);
       setSelectedScanId(scan.id);
       setSeverityFilter('all');
@@ -157,6 +168,7 @@ export default function App() {
             {activeTab === 'playground' ? (
               <ScannerPlayground
                 scanMode={scanMode}
+                prUrl={prUrl}
                 repoName={repoName}
                 prTitle={prTitle}
                 filename={filename}
@@ -167,6 +179,7 @@ export default function App() {
                 n8nConfigured={health?.integrations.n8nConfigured ?? false}
                 isScanning={isScanning}
                 onChangeMode={setScanMode}
+                onChangePrUrl={setPrUrl}
                 onChangeRepo={setRepoName}
                 onChangeTitle={setPrTitle}
                 onChangeFilename={setFilename}
@@ -174,6 +187,7 @@ export default function App() {
                 onToggleGemini={setUseGemini}
                 onToggleN8n={setDispatchN8n}
                 onSelectPreset={handleSelectPreset}
+                onSelectPrSample={handleSelectPrSample}
                 onSubmit={handleRunScan}
               />
             ) : (

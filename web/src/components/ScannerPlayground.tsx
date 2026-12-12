@@ -1,8 +1,11 @@
 import { Play } from 'lucide-react';
 import { SCAN_PRESETS, type ScanPreset } from '../presets';
 
+export type PlaygroundScanMode = 'file' | 'diff' | 'github_pr';
+
 interface ScannerPlaygroundProps {
-  scanMode: 'file' | 'diff';
+  scanMode: PlaygroundScanMode;
+  prUrl: string;
   repoName: string;
   prTitle: string;
   filename: string;
@@ -12,7 +15,8 @@ interface ScannerPlaygroundProps {
   geminiConfigured: boolean;
   n8nConfigured: boolean;
   isScanning: boolean;
-  onChangeMode: (mode: 'file' | 'diff') => void;
+  onChangeMode: (mode: PlaygroundScanMode) => void;
+  onChangePrUrl: (val: string) => void;
   onChangeRepo: (val: string) => void;
   onChangeTitle: (val: string) => void;
   onChangeFilename: (val: string) => void;
@@ -20,11 +24,13 @@ interface ScannerPlaygroundProps {
   onToggleGemini: (val: boolean) => void;
   onToggleN8n: (val: boolean) => void;
   onSelectPreset: (preset: ScanPreset) => void;
+  onSelectPrSample: () => void;
   onSubmit: (e: React.FormEvent) => void;
 }
 
 export function ScannerPlayground({
   scanMode,
+  prUrl,
   repoName,
   prTitle,
   filename,
@@ -35,6 +41,7 @@ export function ScannerPlayground({
   n8nConfigured,
   isScanning,
   onChangeMode,
+  onChangePrUrl,
   onChangeRepo,
   onChangeTitle,
   onChangeFilename,
@@ -42,6 +49,7 @@ export function ScannerPlayground({
   onToggleGemini,
   onToggleN8n,
   onSelectPreset,
+  onSelectPrSample,
   onSubmit,
 }: ScannerPlaygroundProps) {
   return (
@@ -62,6 +70,13 @@ export function ScannerPlayground({
               {preset.label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={onSelectPrSample}
+            className="rounded border border-[#0969da]/30 bg-[#ddf4ff]/60 px-2.5 py-1 text-[11px] font-medium text-[#0969da] hover:bg-[#ddf4ff]"
+          >
+            Live GitHub PR #1
+          </button>
         </div>
       </div>
 
@@ -70,55 +85,81 @@ export function ScannerPlayground({
           <label className="mb-1 block text-xs font-medium text-[#656d76]">Input Mode</label>
           <select
             value={scanMode}
-            onChange={(e) => onChangeMode(e.target.value as 'file' | 'diff')}
+            onChange={(e) => onChangeMode(e.target.value as PlaygroundScanMode)}
             className="w-full rounded-md border border-[#d0d7de] bg-white px-2.5 py-1.5 text-xs text-[#1f2328]"
           >
             <option value="file">Single File Content</option>
             <option value="diff">Multi-File git diff</option>
+            <option value="github_pr">Public GitHub PR URL</option>
           </select>
         </div>
-        <div>
-          <label className="mb-1 block text-xs font-medium text-[#656d76]">Repository</label>
-          <input
-            value={repoName}
-            onChange={(e) => onChangeRepo(e.target.value)}
-            className="w-full rounded-md border border-[#d0d7de] bg-white px-2.5 py-1.5 font-mono text-xs text-[#1f2328]"
-          />
-        </div>
+
+        {scanMode !== 'github_pr' && (
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[#656d76]">Repository</label>
+            <input
+              value={repoName}
+              onChange={(e) => onChangeRepo(e.target.value)}
+              className="w-full rounded-md border border-[#d0d7de] bg-white px-2.5 py-1.5 font-mono text-xs text-[#1f2328]"
+            />
+          </div>
+        )}
       </div>
 
-      {scanMode === 'file' && (
-        <div>
-          <label className="mb-1 block text-xs font-medium text-[#656d76]">File Path</label>
+      {scanMode === 'github_pr' ? (
+        <div className="space-y-1.5">
+          <label className="block text-xs font-medium text-[#656d76]">
+            GitHub Pull Request URL
+          </label>
           <input
-            value={filename}
-            onChange={(e) => onChangeFilename(e.target.value)}
-            placeholder="src/api/auth.ts or .github/workflows/ci.yml"
-            className="w-full rounded-md border border-[#d0d7de] bg-white px-2.5 py-1.5 font-mono text-xs text-[#1f2328]"
+            type="url"
+            required
+            value={prUrl}
+            onChange={(e) => onChangePrUrl(e.target.value)}
+            placeholder="https://github.com/owner/repo/pull/123"
+            className="w-full rounded-md border border-[#d0d7de] bg-white px-2.5 py-2 font-mono text-xs text-[#1f2328] focus:border-[#0969da] focus:outline-none"
           />
+          <p className="text-[11px] text-[#656d76]">
+            Fetches live PR files and metadata from GitHub REST API and runs AST, secret, CI, and
+            OSV.dev CVE checks.
+          </p>
         </div>
+      ) : (
+        <>
+          {scanMode === 'file' && (
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#656d76]">File Path</label>
+              <input
+                value={filename}
+                onChange={(e) => onChangeFilename(e.target.value)}
+                placeholder="src/api/auth.ts or .github/workflows/ci.yml"
+                className="w-full rounded-md border border-[#d0d7de] bg-white px-2.5 py-1.5 font-mono text-xs text-[#1f2328]"
+              />
+            </div>
+          )}
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[#656d76]">PR Title</label>
+            <input
+              value={prTitle}
+              onChange={(e) => onChangeTitle(e.target.value)}
+              className="w-full rounded-md border border-[#d0d7de] bg-white px-2.5 py-1.5 text-xs text-[#1f2328]"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[#656d76]">
+              {scanMode === 'diff' ? 'Unified Git Diff' : 'Source / Config Content'}
+            </label>
+            <textarea
+              rows={10}
+              value={codeInput}
+              onChange={(e) => onChangeCode(e.target.value)}
+              className="w-full rounded-md border border-[#d0d7de] bg-[#f6f8fa] p-2.5 font-mono text-xs text-[#1f2328] focus:border-[#0969da] focus:bg-white focus:outline-none"
+            />
+          </div>
+        </>
       )}
-
-      <div>
-        <label className="mb-1 block text-xs font-medium text-[#656d76]">PR Title</label>
-        <input
-          value={prTitle}
-          onChange={(e) => onChangeTitle(e.target.value)}
-          className="w-full rounded-md border border-[#d0d7de] bg-white px-2.5 py-1.5 text-xs text-[#1f2328]"
-        />
-      </div>
-
-      <div>
-        <label className="mb-1 block text-xs font-medium text-[#656d76]">
-          {scanMode === 'diff' ? 'Unified Git Diff' : 'Source / Config Content'}
-        </label>
-        <textarea
-          rows={10}
-          value={codeInput}
-          onChange={(e) => onChangeCode(e.target.value)}
-          className="w-full rounded-md border border-[#d0d7de] bg-[#f6f8fa] p-2.5 font-mono text-xs text-[#1f2328] focus:border-[#0969da] focus:bg-white focus:outline-none"
-        />
-      </div>
 
       <div className="flex flex-wrap items-center gap-4 text-xs text-[#1f2328]">
         <label className="inline-flex items-center gap-1.5">

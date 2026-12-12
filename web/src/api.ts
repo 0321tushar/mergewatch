@@ -34,6 +34,18 @@ export async function runManualScan(payload: ManualScanPayload): Promise<StoredS
   return data.scan;
 }
 
+export async function runGitHubPrScan(payload: {
+  prUrl: string;
+  useGemini: boolean;
+  dispatchN8n: boolean;
+}): Promise<StoredScan> {
+  const data = await requestJson<{ scan: StoredScan }>('/api/scan/github-pr', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return data.scan;
+}
+
 export async function deleteScan(id: string): Promise<void> {
   await requestJson<{ deleted: boolean }>(`/api/scans/${encodeURIComponent(id)}`, {
     method: 'DELETE',

@@ -165,4 +165,47 @@ describe('signature & Express API server', () => {
     expect(mockGitHub.publishCheckRun).toHaveBeenCalledTimes(1);
     expect(mockGitHub.postPullRequestComment).toHaveBeenCalledTimes(1);
   });
+
+  it('POST /api/scan/github-pr rejects non-GitHub URLs and scans mocked public PRs', async () => {
+    const store = new InMemoryScanStore();
+    const mockGitHub: Pick<
+      GitHubService,
+      'fetchPullRequestDetails' | 'fetchPullRequestFiles'
+    > = {
+      fetchPullRequestDetails: vi.fn(async (owner, repo, prNumber) => ({
+        ref: { owner, repo, prNumber, headSha: 'deadbeef' },
+        repository: `${owner}/${repo}`,
+        title: 'test: demo PR',
+        author: '0321tushar',
+      })),
+      fetchPullRequestFiles: vi.fn(async () => [
+        {
+          filename: 'src/bad.ts',
+          status: 'added',
+          fullContent: 'eval(userInput);',
+        },
+      ]),
+    };
+
+    const config = loadConfig({ NODE_ENV: 'test' });
+    const app = createApp({
+      config,
+      store,
+      githubService: mockGitHub as GitHubService,
+    });
+
+    const badUrlRes = await request(app)
+      .post('/api/scan/github-pr')
+      .send({ prUrl: 'https://evil.example.com/a/b/pull/1' });
+    expect(badUrlRes.status).toBe(400);
+
+    const okRes = await request(app)
+      .post('/api/scan/github-pr')
+      .send({ prUrl: 'https://github.com/0321tushar/mergewatch/pull/1' });
+
+    expect(okRes.status).toBe(201);
+    expect(okRes.body.scan.verdict).toBe('fail');
+    expect(okRes.body.scan.metadata.repository).toBe('0321tushar/mergewatch');
+    expect(okRes.body.scan.metadata.prNumber).toBe(1);
+  });
 });
